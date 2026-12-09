@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  role         String // "ADMIN" | "SCANNER"
+  createdAt    DateTime @default(now())
+  scans        Scan[]
+}
+
+// A group of tickets created together. The ZIP of QR codes is built in the admin's browser on download.
+model Batch {
+  id         String   @id @default(cuid())
+  name       String
+  quantity   Int
+  priceMinor Int // price per ticket in minor units (pesewas/cents)
+  createdAt  DateTime @default(now())
+  tickets    Ticket[]
+}
+
+model Ticket {
+  id        String    @id // the ticket code: 10 chars, in the QR, used as the PNG file name
+  number    Int // position within the batch, 1..quantity
+  name      String
+  createdAt DateTime  @default(now())
+  usedAt    DateTime? // first entry; null = never came
+  inside    Boolean   @default(false) // true between an entry scan and an exit scan
+  updatedAt DateTime  @default(now()) @updatedAt // lets offline scanners pull only what changed
+  batch     Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batchId   String
+  scans     Scan[]
+
+  @@unique([batchId, number])
+}
+
+// Every scan attempt, so denied scans can be counted
+model Scan {
+  id        String   @id @default(cuid()) // scanners send their own id so retried uploads aren't counted twice
+  code      String
+  direction String   @default("IN") // "IN" | "OUT"
+  result    String // IN: "VALID" | "USED" (already inside) | "INVALID"; OUT: "EXITED" | "NOT_INSIDE" | "INVALID"
+  scannedAt DateTime @default(now())
+  ticket    Ticket?  @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  ticketId  String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId    String?
+}
