@@ -1,9 +1,9 @@
 import './globals.css';
 
 import type { Metadata, Viewport } from 'next';
-import { Montserrat, Roboto } from 'next/font/google';
+import { Google_Sans, Montserrat } from 'next/font/google';
 
-const body = Roboto({ subsets: ['latin'], weight: ['400', '500', '700'], variable: '--font-body' });
+const body = Google_Sans({ subsets: ['latin'], variable: '--font-body' });
 const heading = Montserrat({ subsets: ['latin'], variable: '--font-heading' });
 
 export const metadata: Metadata = {

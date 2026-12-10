@@ -1,13 +1,37 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { startTransition, useActionState, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Script from 'next/script';
 import { startCheckout } from './actions';
 import { Icon } from './icons';
+
+declare global {
+  interface Window {
+    PaystackPop: new () => {
+      resumeTransaction(code: string, cb: { onSuccess: () => void; onCancel: () => void; onError: () => void }): void;
+    };
+  }
+}
 
 type TicketType = { id: string; name: string; priceMinor: number; left: number };
 
 export function BuyForm({ types, currency }: { types: TicketType[]; currency: string }) {
   const [state, action, pending] = useActionState(startCheckout, undefined);
+  const [cancelled, setCancelled] = useState(false);
+  const router = useRouter();
+
+  // Server reserved the tickets and started the transaction: open Paystack's popup on this page.
+  useEffect(() => {
+    if (!state?.accessCode) return;
+    const ref = state.reference;
+    setCancelled(false);
+    new window.PaystackPop().resumeTransaction(state.accessCode, {
+      onSuccess: () => router.push(`/order/${ref}`),
+      onCancel: () => setCancelled(true),
+      onError: () => setCancelled(true),
+    });
+  }, [state, router]);
   const [typeId, setTypeId] = useState(types.find((t) => t.left > 0)?.id ?? '');
   const [qty, setQty] = useState(1);
   const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency });
@@ -15,8 +39,10 @@ export function BuyForm({ types, currency }: { types: TicketType[]; currency: st
   const max = Math.min(10, type?.left ?? 1);
   const total = (type?.priceMinor ?? 0) * Math.min(qty, max);
 
+  // onSubmit instead of action= so React doesn't clear the fields; a cancelled popup keeps them.
   return (
-    <form action={action} className="buy">
+    <form className="buy" onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}>
+      <Script src="https://js.paystack.co/v2/inline.js" strategy="afterInteractive" />
       <div className="buy-types">
         {types.map((t) => (
           <label key={t.id} className={`buy-type${t.id === typeId ? ' picked' : ''}${t.left ? '' : ' sold-out'}`}>
@@ -45,6 +71,7 @@ export function BuyForm({ types, currency }: { types: TicketType[]; currency: st
         {pending ? 'Please wait…' : <><Icon name="lock" size={18} />{total ? `Pay ${fmt.format(total / 100)}` : 'Get tickets'}</>}
       </button>
       {state?.error && <p className="error">{state.error}</p>}
+      {cancelled && <p className="error">Payment was not completed. Press Pay to try again.</p>}
       <p className="buy-note"><Icon name="shield" size={16} />Pay with mobile money or card, secured by Paystack. Your QR tickets appear right after payment.</p>
     </form>
   );

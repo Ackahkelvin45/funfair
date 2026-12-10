@@ -52,7 +52,6 @@ export default async function Home() {
 
       <section className="site-section" id="location">
         <h2>Location</h2>
-        <p className="lead">{EVENT.venue}. {EVENT.date}, {EVENT.time}.</p>
         <iframe className="map" title={`Map of ${EVENT.venue}`} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
           src={`https://www.google.com/maps?q=${encodeURIComponent(EVENT.mapQuery)}&output=embed`} />
         <a href={MAP_LINK} target="_blank" rel="noopener" className="btn map-btn"><Icon name="mapPin" size={18} />Open in Google Maps</a>
@@ -73,11 +72,22 @@ export default async function Home() {
       </section>
 
       <footer className="site-foot">
-        <span><Icon name="calendar" size={16} />{EVENT.date}</span>
-        <span><Icon name="mapPin" size={16} /><a href={MAP_LINK} target="_blank" rel="noopener">{EVENT.venue}</a></span>
-        <span><Icon name="phone" size={16} />{EVENT.contact.map((c) => <a key={c} href={`tel:${c}`}>{c}</a>)}</span>
-        <span>Hosted by {EVENT.host}</span>
-        <Link href="/login" className="staff-link">Staff login</Link>
+        <div className="foot-inner">
+          <div className="foot-brand">
+            <div className="brand"><span className="brand-logo"><Icon name="ticket" /></span>{EVENT.name}</div>
+            <p>{EVENT.tagline}</p>
+            <a href="#tickets" className="btn gold">Buy tickets</a>
+          </div>
+          <ul className="foot-info">
+            <li><Icon name="calendar" size={18} /><span>{EVENT.date}<br />{EVENT.time}</span></li>
+            <li><Icon name="mapPin" size={18} /><a href={MAP_LINK} target="_blank" rel="noopener">{EVENT.venue}</a></li>
+            <li><Icon name="phone" size={18} /><span>{EVENT.contact.map((c) => <a key={c} href={`tel:${c}`}>{c}</a>)}</span></li>
+          </ul>
+        </div>
+        <div className="foot-bottom">
+          <span>Hosted by {EVENT.host}</span>
+          <Link href="/login" className="staff-link">Staff login</Link>
+        </div>
       </footer>
     </div>
   );

@@ -2,11 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
 import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/db';
 import { newCode } from '@/lib/codes';
-import { CURRENCY, markPaid, paystack, releaseStale, reserve } from '@/lib/orders';
+import { sendTickets, siteUrl } from '@/lib/notify';
+import { confirmOrder, CURRENCY, markPaid, paystack, releaseStale, reserve } from '@/lib/orders';
 import { endSession, hashPassword, requireUser, startSession, verifyPassword } from '@/lib/auth';
 
 type FormState = { error?: string; ok?: string } | undefined;
@@ -99,7 +99,9 @@ export async function toggleSale(form: FormData) {
 }
 
 /** Public: reserves tickets, then sends the buyer to Paystack to pay. */
-export async function startCheckout(_: FormState, form: FormData): Promise<FormState> {
+type CheckoutState = { error?: string; accessCode?: string; reference?: string } | undefined;
+
+export async function startCheckout(_: CheckoutState, form: FormData): Promise<CheckoutState> {
   const batchId = str(form, 'batchId');
   const quantity = Number(form.get('quantity'));
   const name = str(form, 'name');
@@ -133,13 +135,11 @@ export async function startCheckout(_: FormState, form: FormData): Promise<FormS
     redirect(`/order/${reference}`);
   }
 
-  const h = await headers();
-  const origin = `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('host')}`;
-  let checkout: { authorization_url: string } | null = null;
+  let checkout: { authorization_url: string; access_code: string } | null = null;
   try {
     checkout = await paystack('/transaction/initialize', {
       email, amount: amountMinor, currency: CURRENCY, reference,
-      callback_url: `${origin}/order/${reference}`,
+      callback_url: `${siteUrl()}/order/${reference}`,
       metadata: { name, phone, quantity, ticket_type: batch.name },
     });
   } catch (e) {
@@ -149,5 +149,37 @@ export async function startCheckout(_: FormState, form: FormData): Promise<FormS
     await db.order.delete({ where: { reference } }); // gives the tickets back
     return { error: "Payment couldn't start. Please try again." };
   }
-  redirect(checkout.authorization_url);
+  // The browser opens Paystack's popup with this; callback_url stays as a fallback.
+  return { accessCode: checkout.access_code, reference };
+}
+
+/** Admin: ask Paystack about an order now, and mark it paid if the money arrived. */
+export async function verifyPayment(_: FormState, form: FormData): Promise<FormState> {
+  await requireUser('ADMIN');
+  const reference = str(form, 'reference');
+  const before = await db.order.findUnique({ where: { reference } });
+  if (!before) return { error: 'Order not found.' };
+  try {
+    await confirmOrder(reference);
+  } catch (e) {
+    console.error(e);
+    return { error: "Couldn't reach Paystack. Try again." };
+  }
+  const after = await db.order.findUniqueOrThrow({ where: { reference } });
+  revalidatePath('/payments');
+  if (after.status === 'REFUND') return { error: 'Paid, but the tickets sold out. Refund this buyer from the Paystack dashboard.' };
+  if (after.status !== 'PAID') return { error: 'Paystack has no successful payment for this order.' };
+  return { ok: before.status === 'PAID' ? 'Verified: this order is paid.' : 'Payment confirmed. Tickets assigned and sent.' };
+}
+
+/** Admin: send a paid order's tickets again by SMS and email. */
+export async function resendTickets(_: FormState, form: FormData): Promise<FormState> {
+  await requireUser('ADMIN');
+  const order = await db.order.findUnique({ where: { reference: str(form, 'reference') } });
+  if (order?.status !== 'PAID') return { error: 'Only paid orders have tickets to send.' };
+  const r = await sendTickets(order.id);
+  if (!r) return { error: 'Nothing sent.' };
+  const line = (what: string, v: true | string) => (v === true ? `${what} sent` : `${what} failed (${v})`);
+  const msg = `${line('Email', r.email)}. ${line('SMS', r.sms)}.`;
+  return r.email === true || r.sms === true ? { ok: msg } : { error: msg };
 }

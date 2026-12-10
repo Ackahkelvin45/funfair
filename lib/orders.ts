@@ -1,4 +1,5 @@
 import { db } from './db';
+import { sendTickets } from './notify';
 
 export const CURRENCY = process.env.CURRENCY || 'GHS';
 // ponytail: unpaid checkouts hold their tickets this long; a spammer could hold stock for 30 min, add rate limiting if that happens
@@ -58,7 +59,9 @@ export async function markPaid(orderId: string) {
     if ((e as Error).message !== 'SOLD_OUT') throw e;
     await db.order.update({ where: { id: orderId }, data: { status: 'REFUND' } });
     await db.ticket.updateMany({ where: { orderId }, data: { orderId: null } });
+    return;
   }
+  await sendTickets(orderId); // runs once per order: only the call that flipped it to PAID gets here
 }
 
 /** Asks Paystack whether the order was paid, and marks it paid if so. */

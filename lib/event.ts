@@ -5,8 +5,7 @@ export const EVENT = {
   date: 'Saturday, 19 December 2026',
   time: '9:00 AM – 4:00 PM',
   venue: 'Kibi Astroturf',
-  // Google Maps doesn't list the pitch by name, so this points at Kibi Zongo, where it is. For an exact pin, drop a pin on the pitch in Google Maps and paste its coordinates here, e.g. '6.1731,-0.5493'
-  mapQuery: 'Zongo, Kyebi, Ghana',
+  mapQuery: '6.157669,-0.557574', // the pitch's exact spot (from https://maps.app.goo.gl/QZj3iYVruqwJ9A429)
   host: 'Susu Biribi Okyeman',
   about:
     'A full day of play and learning for kids: bounce, slide, swim and explore, then show off your talents. Buy your tickets online, get your QR code instantly, and walk straight in.',

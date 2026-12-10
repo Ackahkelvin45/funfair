@@ -8,6 +8,7 @@ const ADMIN_LINKS = [
   { href: '/live', icon: 'activity', children: 'Live' },
   { href: '/scan', icon: 'scan', children: 'Scan' },
   { href: '/tickets', icon: 'ticket', children: 'Tickets' },
+  { href: '/payments', icon: 'wallet', children: 'Payments' },
   { href: '/users', icon: 'users', children: 'Users' },
 ] as const;
 const links = (role: string) => (role === 'ADMIN' ? ADMIN_LINKS : ADMIN_LINKS.filter((l) => l.href === '/scan'));
