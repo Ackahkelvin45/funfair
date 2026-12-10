@@ -22,8 +22,27 @@ model Batch {
   name       String
   quantity   Int
   priceMinor Int // price per ticket in minor units (pesewas/cents)
+  onSale     Boolean  @default(false) // sold on the public page: its unsold tickets go to online buyers
   createdAt  DateTime @default(now())
   tickets    Ticket[]
+  orders     Order[]
+}
+
+// An online purchase through Paystack. Its tickets are reserved when checkout starts.
+model Order {
+  id          String    @id @default(cuid())
+  reference   String    @unique // Paystack reference; also the secret link to the buyer's tickets
+  name        String
+  email       String
+  phone       String
+  quantity    Int
+  amountMinor Int
+  status      String    @default("PENDING") // PENDING | PAID | EXPIRED (unpaid, tickets released) | REFUND (paid but sold out)
+  createdAt   DateTime  @default(now())
+  paidAt      DateTime?
+  batch       Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batchId     String
+  tickets     Ticket[]
 }
 
 model Ticket {
@@ -36,9 +55,12 @@ model Ticket {
   updatedAt DateTime  @default(now()) @updatedAt // lets offline scanners pull only what changed
   batch     Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
   batchId   String
+  order     Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderId   String? // set = reserved or sold online
   scans     Scan[]
 
   @@unique([batchId, number])
+  @@index([batchId, orderId])
 }
 
 // Every scan attempt, so denied scans can be counted

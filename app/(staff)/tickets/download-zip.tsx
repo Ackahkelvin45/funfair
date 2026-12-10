@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import QRCode from 'qrcode';
 import { strToU8, zipSync, type Zippable } from 'fflate';
-import { Icon } from '../icons';
+import { Icon } from '@/app/icons';
 
 type Data = { name: string; price: string; tickets: { id: string; number: number; name: string }[] };
 

@@ -2,8 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
+import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/db';
 import { newCode } from '@/lib/codes';
+import { CURRENCY, markPaid, paystack, releaseStale, reserve } from '@/lib/orders';
 import { endSession, hashPassword, requireUser, startSession, verifyPassword } from '@/lib/auth';
 
 type FormState = { error?: string; ok?: string } | undefined;
@@ -19,13 +22,13 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     if (password.length < 8) return { error: 'Password must be at least 8 characters' };
     const admin = await db.user.create({ data: { username, passwordHash: hashPassword(password), role: 'ADMIN' } });
     await startSession(admin.id);
-    redirect('/');
+    redirect('/dashboard');
   }
 
   const user = await db.user.findUnique({ where: { username } });
   if (!user || !verifyPassword(password, user.passwordHash)) return { error: 'Wrong username or password' };
   await startSession(user.id);
-  redirect(user.role === 'ADMIN' ? '/' : '/scan');
+  redirect(user.role === 'ADMIN' ? '/dashboard' : '/scan');
 }
 
 export async function logout() {
@@ -84,4 +87,67 @@ export async function deleteUser(form: FormData) {
   if (id === me.id) return; // can't delete yourself
   await db.user.delete({ where: { id } });
   revalidatePath('/users');
+}
+
+export async function toggleSale(form: FormData) {
+  await requireUser('ADMIN');
+  const id = str(form, 'id');
+  const batch = await db.batch.findUniqueOrThrow({ where: { id } });
+  await db.batch.update({ where: { id }, data: { onSale: !batch.onSale } });
+  revalidatePath('/tickets');
+  revalidatePath('/');
+}
+
+/** Public: reserves tickets, then sends the buyer to Paystack to pay. */
+export async function startCheckout(_: FormState, form: FormData): Promise<FormState> {
+  const batchId = str(form, 'batchId');
+  const quantity = Number(form.get('quantity'));
+  const name = str(form, 'name');
+  const email = str(form, 'email').toLowerCase();
+  const phone = str(form, 'phone').replace(/[^\d+]/g, '');
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) return { error: 'Choose 1–10 tickets' };
+  if (!name) return { error: 'Enter your name' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Enter a valid email' };
+  if (!/^\+?\d{9,15}$/.test(phone)) return { error: 'Enter a valid phone number' };
+
+  const batch = await db.batch.findFirst({ where: { id: batchId, onSale: true } });
+  if (!batch) return { error: 'Choose a ticket type' };
+
+  await releaseStale();
+  const reference = randomBytes(16).toString('hex'); // also the secret link to the tickets
+  const amountMinor = batch.priceMinor * quantity;
+  try {
+    await db.$transaction(async (tx) => {
+      const order = await tx.order.create({ data: { reference, name, email, phone, quantity, amountMinor, batchId } });
+      if ((await reserve(tx, batchId, order.id, quantity)) < quantity) throw new Error('SOLD_OUT');
+    });
+  } catch (e) {
+    if ((e as Error).message !== 'SOLD_OUT') throw e;
+    const left = await db.ticket.count({ where: { batchId, orderId: null, usedAt: null } });
+    return { error: left ? `Only ${left} ${batch.name} ticket${left === 1 ? '' : 's'} left` : `${batch.name} is sold out` };
+  }
+
+  if (amountMinor === 0) {
+    const order = await db.order.findUniqueOrThrow({ where: { reference } });
+    await markPaid(order.id);
+    redirect(`/order/${reference}`);
+  }
+
+  const h = await headers();
+  const origin = `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('host')}`;
+  let checkout: { authorization_url: string } | null = null;
+  try {
+    checkout = await paystack('/transaction/initialize', {
+      email, amount: amountMinor, currency: CURRENCY, reference,
+      callback_url: `${origin}/order/${reference}`,
+      metadata: { name, phone, quantity, ticket_type: batch.name },
+    });
+  } catch (e) {
+    console.error(e);
+  }
+  if (!checkout) {
+    await db.order.delete({ where: { reference } }); // gives the tickets back
+    return { error: "Payment couldn't start. Please try again." };
+  }
+  redirect(checkout.authorization_url);
 }

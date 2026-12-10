@@ -1,92 +1,84 @@
+import Image from 'next/image';
 import Link from 'next/link';
+import flyer from '@/asserts/img/image.png';
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
-import { Icon, type IconName } from './icons';
-import { money } from '@/lib/format';
-import { RESULT_LABEL, type ScanResult } from '@/lib/scan-result';
+import { EVENT } from '@/lib/event';
+import { CURRENCY, releaseStale } from '@/lib/orders';
+import { BuyForm } from './buy-form';
+import { Icon } from './icons';
 
 export const dynamic = 'force-dynamic';
+const MAP_LINK = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(EVENT.mapQuery)}`;
 
-export default async function Dashboard() {
-  const user = await requireUser('ADMIN');
-  const [created, entered, inside, totalScans, denied, recent, batches] = await Promise.all([
-    db.ticket.count(),
-    db.ticket.count({ where: { usedAt: { not: null } } }),
-    db.ticket.count({ where: { inside: true } }),
-    db.scan.count(),
-    db.scan.count({ where: { result: { notIn: ['VALID', 'EXITED'] } } }),
-    db.scan.findMany({ orderBy: { scannedAt: 'desc' }, take: 10, include: { ticket: true, user: true } }),
-    db.batch.findMany({ select: { priceMinor: true, quantity: true } }),
-  ]);
-  const value = batches.reduce((sum, b) => sum + b.priceMinor * b.quantity, 0);
-  const pct = created ? Math.round((entered / created) * 100) : 0;
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+export const metadata = { title: `${EVENT.name} · Tickets` };
 
-  const stats = [
-    { label: 'Tickets created', n: created, icon: 'ticket', color: 'blue' },
-    { label: 'Inside now', n: inside, icon: 'door', color: 'green' },
-    { label: 'Arrived', n: entered, icon: 'checkCircle', color: 'green' },
-    { label: 'Not yet entered', n: created - entered, icon: 'clock', color: 'slate' },
-    { label: 'Denied scans', n: denied, icon: 'xCircle', color: 'red' },
-    { label: 'Total scans', n: totalScans, icon: 'scan', color: 'amber' },
-    { label: 'Ticket value', n: value, money: true, icon: 'wallet', color: 'green' },
-  ] satisfies { label: string; n: number; icon: IconName; color: string; money?: boolean }[];
+export default async function Home() {
+  await releaseStale();
+  const batches = await db.batch.findMany({
+    where: { onSale: true },
+    orderBy: { priceMinor: 'asc' },
+    include: { _count: { select: { tickets: { where: { orderId: null, usedAt: null } } } } },
+  });
+  const types = batches.map((b) => ({ id: b.id, name: b.name, priceMinor: b.priceMinor, left: b._count.tickets }));
 
   return (
-    <>
-      <section className="banner">
-        <div>
-          <h1>{greeting}, {user.username}</h1>
-          <p>Here&apos;s how your event is going.</p>
+    <div className="site">
+      <header className="site-nav">
+        <div className="brand"><span className="brand-logo"><Icon name="ticket" /></span>{EVENT.name}</div>
+        <a href="#tickets" className="btn gold">Buy tickets</a>
+      </header>
+
+      <section className="hero">
+        <div className="hero-inner">
+          <span className="hero-kicker">{EVENT.date}</span>
+          <h1>{EVENT.name}</h1>
+          <p>{EVENT.tagline}</p>
+          <div className="hero-facts">
+            <span><Icon name="calendar" size={18} />{EVENT.time}</span>
+            <a href="#location"><Icon name="mapPin" size={18} />{EVENT.venue}</a>
+          </div>
+          <a href="#tickets" className="btn gold big">Get your tickets<Icon name="arrowRight" size={18} /></a>
         </div>
-        <span className="pill">{new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}</span>
+        <Image src={flyer} alt={`${EVENT.name} flyer: ${EVENT.date}, ${EVENT.time}, ${EVENT.venue}`} className="hero-flyer" priority placeholder="blur" sizes="(min-width: 700px) 420px, 100vw" />
       </section>
 
-      <div className="stats">
-        {stats.map((s) => (
-          <div className={`stat ${s.color}`} key={s.label}>
-            <span className="icon"><Icon name={s.icon} size={22} /></span>
-            <div><b>{'money' in s ? money(s.n) : s.n.toLocaleString()}</b><span>{s.label}</span></div>
-          </div>
-        ))}
-      </div>
+      <section className="site-section">
+        <h2>What&apos;s on</h2>
+        <p className="lead">{EVENT.about}</p>
+        <ul className="activities">
+          {EVENT.activities.map((a) => <li key={a}><Icon name="check" size={16} />{a}</li>)}
+        </ul>
+      </section>
 
-      <div className="grid">
-        <div className="card">
-          <h2>Recent scans</h2>
-          {recent.length === 0 ? <p className="muted">No scans yet.</p> : (
-            <table>
-              <thead><tr><th>Time</th><th>Result</th><th>Ticket</th><th>Scanned by</th></tr></thead>
-              <tbody>
-                {recent.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.scannedAt.toLocaleTimeString()}<br /><small className="muted">{s.scannedAt.toLocaleDateString()}</small></td>
-                    <td><span className={`badge ${s.result}`}>{RESULT_LABEL[s.result as ScanResult['result']]}</span></td>
-                    <td>{s.ticket?.name ?? <code>{s.code.slice(0, 24)}</code>}</td>
-                    <td>{s.user?.username ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+      <section className="site-section" id="location">
+        <h2>Location</h2>
+        <p className="lead">{EVENT.venue}. {EVENT.date}, {EVENT.time}.</p>
+        <iframe className="map" title={`Map of ${EVENT.venue}`} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
+          src={`https://www.google.com/maps?q=${encodeURIComponent(EVENT.mapQuery)}&output=embed`} />
+        <a href={MAP_LINK} target="_blank" rel="noopener" className="btn map-btn"><Icon name="mapPin" size={18} />Open in Google Maps</a>
+      </section>
 
+      <section className="site-section buy-section" id="tickets">
         <div>
-          <div className="card">
-            <h2>Attendance</h2>
-            <b style={{ fontSize: '2rem' }}>{pct}%</b>
-            <div className="progress"><div style={{ width: `${pct}%` }} /></div>
-            <span className="muted">{entered.toLocaleString()} of {created.toLocaleString()} tickets used</span>
-          </div>
-          <div className="card quick">
-            <h2>Quick actions</h2>
-            <Link href="/tickets"><span className="qa"><Icon name="ticket" />Generate tickets</span><Icon name="arrowRight" size={18} /></Link>
-            <Link href="/scan"><span className="qa"><Icon name="scan" />Open scanner</span><Icon name="arrowRight" size={18} /></Link>
-            <Link href="/users"><span className="qa"><Icon name="users" />Manage users</span><Icon name="arrowRight" size={18} /></Link>
-          </div>
+          <h2>Tickets</h2>
+          <ol className="steps">
+            <li><b>Choose</b> your ticket type and how many.</li>
+            <li><b>Pay</b> with mobile money or card.</li>
+            <li><b>Get your QR codes</b> instantly. Show them at the gate.</li>
+          </ol>
         </div>
-      </div>
-    </>
+        <div className="card buy-card">
+          {types.length ? <BuyForm types={types} currency={CURRENCY} /> : <p className="muted">Tickets aren&apos;t on sale yet. Check back soon.</p>}
+        </div>
+      </section>
+
+      <footer className="site-foot">
+        <span><Icon name="calendar" size={16} />{EVENT.date}</span>
+        <span><Icon name="mapPin" size={16} /><a href={MAP_LINK} target="_blank" rel="noopener">{EVENT.venue}</a></span>
+        <span><Icon name="phone" size={16} />{EVENT.contact.map((c) => <a key={c} href={`tel:${c}`}>{c}</a>)}</span>
+        <span>Hosted by {EVENT.host}</span>
+        <Link href="/login" className="staff-link">Staff login</Link>
+      </footer>
+    </div>
   );
 }

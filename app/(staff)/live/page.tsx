@@ -2,8 +2,8 @@ import { db } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { money } from '@/lib/format';
 import { RESULT_LABEL, type ScanResult } from '@/lib/scan-result';
-import { AutoRefresh } from '../auto-refresh';
-import { Icon, type IconName } from '../icons';
+import { AutoRefresh } from '@/app/auto-refresh';
+import { Icon, type IconName } from '@/app/icons';
 
 export const dynamic = 'force-dynamic';
 

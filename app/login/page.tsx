@@ -1,12 +1,12 @@
 import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getUser } from '@/lib/auth';
-import { login } from '../actions';
-import { ActionForm } from '../action-form';
-import { Icon } from '../icons';
+import { login } from '@/app/actions';
+import { ActionForm } from '@/app/action-form';
+import { Icon } from '@/app/icons';
 
 export default async function Login() {
-  if (await getUser()) redirect('/');
+  if (await getUser()) redirect('/dashboard');
   const firstRun = (await db.user.count()) === 0;
   return (
     <div className="login-page">

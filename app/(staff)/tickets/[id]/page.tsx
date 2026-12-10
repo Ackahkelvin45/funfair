@@ -4,8 +4,8 @@ import QRCode from 'qrcode';
 import { db } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { money } from '@/lib/format';
-import { deleteBatch } from '../../actions';
-import { Icon } from '../../icons';
+import { deleteBatch } from '@/app/actions';
+import { Icon } from '@/app/icons';
 import { DownloadZip } from '../download-zip';
 
 export const dynamic = 'force-dynamic';

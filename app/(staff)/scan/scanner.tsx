@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { isOk, RESULT_LABEL, type Direction, type ScanResult } from '@/lib/scan-result';
 import { normalizeCode } from '@/lib/normalize';
-import { Icon, type IconName } from '../icons';
+import { Icon, type IconName } from '@/app/icons';
 import * as local from './offline-db';
 
 const RESULT: Record<ScanResult['result'], { icon: IconName; title: string; sub: string }> = {

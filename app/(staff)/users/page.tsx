@@ -1,8 +1,8 @@
 import { db } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
-import { createUser, deleteUser } from '../actions';
-import { ActionForm } from '../action-form';
-import { Icon } from '../icons';
+import { createUser, deleteUser } from '@/app/actions';
+import { ActionForm } from '@/app/action-form';
+import { Icon } from '@/app/icons';
 
 export const dynamic = 'force-dynamic';
 

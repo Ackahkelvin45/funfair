@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { db } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { money } from '@/lib/format';
-import { createBatch } from '../actions';
-import { ActionForm } from '../action-form';
-import { Icon } from '../icons';
+import { createBatch, toggleSale } from '@/app/actions';
+import { ActionForm } from '@/app/action-form';
+import { Icon } from '@/app/icons';
 import { DownloadZip } from './download-zip';
 
 export const dynamic = 'force-dynamic';
@@ -15,12 +15,14 @@ export default async function Tickets() {
     orderBy: { createdAt: 'desc' },
     include: { _count: { select: { tickets: { where: { inside: true } } } } },
   });
+  const sold = await db.ticket.groupBy({ by: ['batchId'], where: { order: { status: 'PAID' } }, _count: true });
+  const soldIn = (id: string) => sold.find((s) => s.batchId === id)?._count ?? 0;
 
   return (
     <>
       <div className="page-head">
         <h1>Tickets</h1>
-        <p className="muted">Generate tickets in batches. Each batch downloads as a ZIP: one QR code PNG per ticket, named by its code, plus a spreadsheet.</p>
+        <p className="muted">Generate tickets in batches. Each batch downloads as a ZIP: one QR code PNG per ticket, named by its code, plus a spreadsheet. Click <b>Sell online</b> to sell a batch on the public page; don&apos;t print or hand out tickets from a batch you sell online.</p>
       </div>
 
       <div className="card">
@@ -44,10 +46,16 @@ export default async function Tickets() {
                   <span><Icon name="ticket" size={16} />{b.quantity.toLocaleString()} tickets</span>
                   <span><Icon name="tag" size={16} />{money(b.priceMinor)} each</span>
                   <span><Icon name="door" size={16} />{b._count.tickets.toLocaleString()} inside</span>
+                  {b.onSale && <span className="badge VALID">On sale · {soldIn(b.id).toLocaleString()} sold</span>}
                   <span className="muted">{b.createdAt.toLocaleDateString()}</span>
                 </div>
               </div>
-              <div className="batch-actions"><DownloadZip batchId={b.id} quantity={b.quantity} /></div>
+              <div className="batch-actions">
+                <form action={toggleSale}><input type="hidden" name="id" value={b.id} />
+                  <button className="btn-light">{b.onSale ? 'Stop selling' : 'Sell online'}</button>
+                </form>
+                <DownloadZip batchId={b.id} quantity={b.quantity} />
+              </div>
               <Link href={`/tickets/${b.id}`} className="btn-light">View<Icon name="arrowRight" size={16} /></Link>
             </div>
           ))}

@@ -17,7 +17,11 @@ export function verifyPassword(password: string, stored: string) {
   return timingSafeEqual(Buffer.from(hash, 'hex'), scryptSync(password, salt, 64));
 }
 
-const sign = (data: string) => createHmac('sha256', process.env.AUTH_SECRET!).update(data).digest('hex');
+function sign(data: string) {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error('AUTH_SECRET is not set. Add it to the environment variables (openssl rand -hex 32) and redeploy.');
+  return createHmac('sha256', secret).update(data).digest('hex');
+}
 
 export async function startSession(userId: string) {
   const data = `${userId}.${Date.now() + MAX_AGE * 1000}`;
