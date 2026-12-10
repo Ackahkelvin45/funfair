@@ -71,7 +71,11 @@ export function BuyForm({ types, currency }: { types: TicketType[]; currency: st
         {pending ? 'Please wait…' : <><Icon name="lock" size={18} />{total ? `Pay ${fmt.format(total / 100)}` : 'Get tickets'}</>}
       </button>
       {state?.error && <p className="error">{state.error}</p>}
-      {cancelled && <p className="error">Payment was not completed. Press Pay to try again.</p>}
+      {cancelled && (
+        <p className="error">
+          Payment was not completed. Approved it on your phone? <a href={`/order/${state?.reference}`}>Check your order</a> before paying again.
+        </p>
+      )}
       <p className="buy-note"><Icon name="shield" size={16} />Pay with mobile money or card, secured by Paystack. Your QR tickets appear right after payment.</p>
     </form>
   );

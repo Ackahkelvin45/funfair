@@ -7,6 +7,7 @@ import { db } from '@/lib/db';
 import { newCode } from '@/lib/codes';
 import { sendTickets, siteUrl } from '@/lib/notify';
 import { confirmOrder, CURRENCY, markPaid, paystack, releaseStale, reserve } from '@/lib/orders';
+import { clientIp, limited, record } from '@/lib/limit';
 import { endSession, hashPassword, requireUser, startSession, verifyPassword } from '@/lib/auth';
 
 type FormState = { error?: string; ok?: string } | undefined;
@@ -16,6 +17,9 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   const username = str(form, 'username');
   const password = str(form, 'password');
   if (!username || !password) return { error: 'Enter username and password' };
+  // Only failed logins count: 10 per 15 min per IP and per username
+  const keys = [`login-ip:${await clientIp()}`, `login-user:${username.toLowerCase()}`];
+  if (await limited(keys, 10, 15)) return { error: 'Too many failed attempts. Wait 15 minutes and try again.' };
 
   // First ever login creates the admin account
   if ((await db.user.count()) === 0) {
@@ -26,7 +30,10 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   }
 
   const user = await db.user.findUnique({ where: { username } });
-  if (!user || !verifyPassword(password, user.passwordHash)) return { error: 'Wrong username or password' };
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    await record(keys);
+    return { error: 'Wrong username or password' };
+  }
   await startSession(user.id);
   redirect(user.role === 'ADMIN' ? '/dashboard' : '/scan');
 }
@@ -115,6 +122,15 @@ export async function startCheckout(_: CheckoutState, form: FormData): Promise<C
   const batch = await db.batch.findFirst({ where: { id: batchId, onSale: true } });
   if (!batch) return { error: 'Choose a ticket type' };
 
+  // Stops one buyer or bot holding all the stock with unpaid checkouts (holds last 30 min).
+  // ponytail: IP limit is loose because mobile networks share IPs (CGNAT); tighten if a bot shows up
+  const ip = `checkout-ip:${await clientIp()}`;
+  const buyer = [`checkout-phone:${phone.replace(/^\+?233/, '0')}`, `checkout-email:${email}`];
+  if ((await limited([ip], 20, 30)) || (await limited(buyer, 5, 30))) {
+    return { error: 'Too many checkouts started. Please wait a few minutes and try again.' };
+  }
+  await record([ip, ...buyer]);
+
   await releaseStale();
   const reference = randomBytes(16).toString('hex'); // also the secret link to the tickets
   const amountMinor = batch.priceMinor * quantity;
@@ -147,7 +163,9 @@ export async function startCheckout(_: CheckoutState, form: FormData): Promise<C
     console.error(e);
   }
   if (!checkout) {
-    await db.order.delete({ where: { reference } }); // gives the tickets back
+    // Expire, don't delete: if Paystack did start it (e.g. we timed out), a late payment still finds its order
+    await db.order.update({ where: { reference }, data: { status: 'EXPIRED' } });
+    await db.ticket.updateMany({ where: { order: { reference } }, data: { orderId: null } });
     return { error: "Payment couldn't start. Please try again." };
   }
   // The browser opens Paystack's popup with this; callback_url stays as a fallback.

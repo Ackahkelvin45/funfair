@@ -75,3 +75,12 @@ model Scan {
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId    String?
 }
+
+// Rate limiting: one row per counted attempt (failed login, checkout). Old rows are pruned as new ones arrive.
+model Attempt {
+  id        String   @id @default(cuid())
+  key       String // e.g. "login-ip:1.2.3.4", "checkout-phone:0241234567"
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
