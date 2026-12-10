@@ -1,6 +1,6 @@
 // Event details shown on the public pages, taken from the flyer (asserts/img/image.png).
 export const EVENT = {
-  name: 'Kids Fun Party',
+  name: 'Kyebi Funfair',
   tagline: 'Play • Learn • Enjoy. Fun! Games! Smiles for all!',
   date: 'Saturday, 19 December 2026',
   time: '9:00 AM – 4:00 PM',

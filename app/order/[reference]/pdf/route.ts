@@ -10,7 +10,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ reference:
   return new Response(new Uint8Array(pdf), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `inline; filename="kids-fun-party-tickets.pdf"`,
+      'Content-Disposition': `inline; filename="kyebi-funfair-tickets.pdf"`,
       'Cache-Control': 'private, no-store',
       'X-Robots-Tag': 'noindex',
     },

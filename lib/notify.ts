@@ -17,7 +17,7 @@ export async function sendTickets(orderId: string) {
   const link = `${siteUrl()}/order/${order.reference}`;
   const n = order.tickets.length;
 
-  const qrs = [{ filename: 'kids-fun-party-tickets.pdf', content: (await ticketsPdf(order.tickets, order.batch.priceMinor)).toString('base64') }];
+  const qrs = [{ filename: 'kyebi-funfair-tickets.pdf', content: (await ticketsPdf(order.tickets, order.batch.priceMinor)).toString('base64') }];
   const results = await Promise.allSettled([
     sendSms(order.phone, `${EVENT.name}: payment received. Ticket code${n === 1 ? '' : 's'}: ${order.tickets.map((t) => t.id).join(', ')}. QR tickets: ${link} Keep this private: anyone with the link or codes can enter. ${EVENT.date}, ${EVENT.venue}.`),
     sendEmail(order.email, `Your ${EVENT.name} tickets`, emailHtml(order.name, n, order.batch.name, money(order.amountMinor), link), qrs),
