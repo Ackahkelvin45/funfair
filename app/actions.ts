@@ -140,6 +140,7 @@ export async function startCheckout(_: CheckoutState, form: FormData): Promise<C
     checkout = await paystack('/transaction/initialize', {
       email, amount: amountMinor, currency: CURRENCY, reference,
       callback_url: `${siteUrl()}/order/${reference}`,
+      channels: ['mobile_money', 'card'], // first one is what the popup opens on
       metadata: { name, phone, quantity, ticket_type: batch.name },
     });
   } catch (e) {

@@ -59,7 +59,8 @@ async function Body({ order }: { order: FullOrder }) {
         <span className="order-ok"><Icon name="checkCircle" size={30} /></span>
         <h1>You&apos;re going, {order.name.split(' ')[0]}!</h1>
         <p className="muted">{order.quantity} × {order.batch.name} · {money(order.amountMinor)} paid · {EVENT.date}, {EVENT.venue}</p>
-        <p className="order-tip"><Icon name="alert" size={18} />Save this page or screenshot your QR codes. Each code lets one person in.</p>
+        <p className="order-tip"><Icon name="alert" size={18} />Download the PDF or save this page. Each code lets one person in.</p>
+        <a href={`/order/${order.reference}/pdf`} className="btn gold order-pdf" download><Icon name="download" size={20} />Download tickets (PDF)</a>
       </div>
       <div className="order-tickets">
         {order.tickets.map((t, i) => (

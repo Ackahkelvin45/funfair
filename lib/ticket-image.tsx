@@ -70,3 +70,19 @@ export async function ticketPng(code: string, number: number, priceMinor: number
   );
   return Buffer.from(await img.arrayBuffer());
 }
+
+/** All of an order's tickets as one A4 PDF, three designed tickets per page. */
+export async function ticketsPdf(tickets: { id: string; number: number }[], priceMinor: number) {
+  const { PDFDocument } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.setTitle(`${EVENT.name} tickets`);
+  const W = 595, H = 842, M = 40, PER_PAGE = 3;
+  const w = W - 2 * M, h = (w * TICKET_H) / TICKET_W, gap = (H - 2 * M - PER_PAGE * h) / (PER_PAGE - 1);
+  let page;
+  for (const [i, t] of tickets.entries()) {
+    if (i % PER_PAGE === 0) page = doc.addPage([W, H]);
+    const png = await doc.embedPng(await ticketPng(t.id, t.number, priceMinor));
+    page!.drawImage(png, { x: M, y: H - M - h - (i % PER_PAGE) * (h + gap), width: w, height: h });
+  }
+  return Buffer.from(await doc.save());
+}

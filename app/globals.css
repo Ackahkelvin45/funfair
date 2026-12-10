@@ -550,3 +550,4 @@ html { scroll-behavior: smooth; }
   .modal-actions form, .modal-actions .btn { width: 100%; max-width: none; }
   .modal-actions button, .modal-actions .btn { width: 100%; justify-content: center; }
 }
+.order-pdf { margin: 8px auto 4px; padding: 14px 22px; font-size: 1.05rem; }

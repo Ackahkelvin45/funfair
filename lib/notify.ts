@@ -1,7 +1,7 @@
 import { db } from './db';
 import { EVENT } from './event';
 import { money } from './format';
-import { ticketPng } from './ticket-image';
+import { ticketsPdf } from './ticket-image';
 
 // Public address of the site, for links in messages. Vercel fills in VERCEL_PROJECT_PRODUCTION_URL.
 export const siteUrl = () =>
@@ -17,9 +17,9 @@ export async function sendTickets(orderId: string) {
   const link = `${siteUrl()}/order/${order.reference}`;
   const n = order.tickets.length;
 
-  const qrs = await Promise.all(order.tickets.map(async (t) => ({ filename: `ticket-${t.id}.png`, content: (await ticketPng(t.id, t.number, order.batch.priceMinor)).toString('base64') })));
+  const qrs = [{ filename: 'kids-fun-party-tickets.pdf', content: (await ticketsPdf(order.tickets, order.batch.priceMinor)).toString('base64') }];
   const results = await Promise.allSettled([
-    sendSms(order.phone, `${EVENT.name}: payment received. Your ${n} ticket${n === 1 ? '' : 's'}: ${link} Show the QR code${n === 1 ? '' : 's'} at the gate. ${EVENT.date}, ${EVENT.venue}.`),
+    sendSms(order.phone, `${EVENT.name}: payment received. Ticket code${n === 1 ? '' : 's'}: ${order.tickets.map((t) => t.id).join(', ')}. QR tickets: ${link} Keep this private: anyone with the link or codes can enter. ${EVENT.date}, ${EVENT.venue}.`),
     sendEmail(order.email, `Your ${EVENT.name} tickets`, emailHtml(order.name, n, order.batch.name, money(order.amountMinor), link), qrs),
   ]);
   for (const r of results) if (r.status === 'rejected') console.error('sendTickets', order.reference, r.reason);
@@ -61,6 +61,6 @@ function emailHtml(name: string, n: number, type: string, paid: string, link: st
     <p>Hi ${esc(name.split(' ')[0])}, you're going!</p>
     <p><b>${n} × ${esc(type)}</b> · ${esc(paid)} paid<br>${esc(EVENT.date)}, ${esc(EVENT.time)}<br>${esc(EVENT.venue)}</p>
     <p><a href="${link}" style="display:inline-block;background:#d9ad48;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">View your tickets</a></p>
-    <p style="color:#6b7280;font-size:14px">Your ticket${n === 1 ? ' is' : 's are'} also attached. Show ${n === 1 ? 'it' : 'them'} at the gate; each code lets one person in.</p>
+    <p style="color:#6b7280;font-size:14px">Your ticket${n === 1 ? ' is' : 's are'} also attached as a PDF. Show ${n === 1 ? 'it' : 'them'} at the gate; each code lets one person in.</p>
   </div></div>`;
 }
